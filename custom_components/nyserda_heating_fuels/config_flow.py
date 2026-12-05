@@ -108,7 +108,6 @@ class NyserdaHeatingFuelsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class NyserdaHeatingFuelsOptionsFlow(config_entries.OptionsFlow):
     def __init__(self, config_entry):
-        self.config_entry = config_entry
         self._fuels = normalize_fuels(config_entry.options.get(CONF_FUELS) or config_entry.data.get(CONF_FUELS))
         self._home_region = config_entry.options.get(CONF_HOME_REGION) or config_entry.data.get(CONF_HOME_REGION) or "New York Statewide"
 
@@ -128,6 +127,9 @@ class NyserdaHeatingFuelsOptionsFlow(config_entries.OptionsFlow):
 
     async def async_step_regions(self, user_input=None):
         valid = valid_regions_for_fuels(self._fuels)
+
+        if self._home_region not in valid:
+            self._home_region = "New York Statewide"
 
         additional_default = self.config_entry.options.get(CONF_ADDITIONAL_REGIONS, [])
         additional_default = [r for r in additional_default if r in valid and r != self._home_region]
