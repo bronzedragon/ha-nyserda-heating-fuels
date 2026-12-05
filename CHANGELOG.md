@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.3 (development)
+
+- Correct propane vapor conversion using approximately 35.97 cubic feet per liquid gallon.
+- Use 39.56 kWh/gal for kerosene and retain 40.7 kWh/gal for heating oil.
+- Keep source prices in USD and preserve sensor unique IDs.
+- Update manifest metadata and options flow compatibility.
+- Add static conversion and region tests.
+
+## 0.1.2
+
+- Initial GitHub development baseline.
