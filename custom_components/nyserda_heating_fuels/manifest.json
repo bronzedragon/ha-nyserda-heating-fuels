@@ -1,0 +1,8 @@
+{
+  "domain": "nyserda_heating_fuels",
+  "name": "NYSERDA Heating Fuels",
+  "version": "0.1.2",
+  "documentation": "https://www.nyserda.ny.gov/Energy-Prices",
+  "config_flow": true,
+  "iot_class": "cloud_polling"
+}
