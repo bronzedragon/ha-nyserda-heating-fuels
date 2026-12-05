@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import (
+    DOMAIN, CONF_FUELS, CONF_HOME_REGION, CONF_ADDITIONAL_REGIONS,
+    FUEL_PROPANE, FUEL_HEATING_OIL, FUEL_KEROSENE, FUEL_CHOICES,
+    FUEL_LABELS, FUEL_REGIONS, REGION_SLUGS,
+)
+from .coordinator import NyserdaHeatingFuelsCoordinator
+
+GAL_PER_FT3 = 7.48
+KWH_PER_GAL_HEATING_OIL = 40.7
+KWH_PER_GAL_KEROSENE = 37.3
+
+
+def _cents_to_usd(cents):
+    return round(cents / 100, 6)
+
+
+def _usd_per_gal_to_usd_per_ft3(usd_per_gal):
+    return round(usd_per_gal * GAL_PER_FT3, 6)
+
+
+def _usd_per_gal_to_usd_per_kwh(usd_per_gal, kwh_per_gal):
+    return round(usd_per_gal / kwh_per_gal, 6)
+
+
+def _region_slug(region):
+    return REGION_SLUGS.get(region, region.lower().replace(" ", "_"))
+
+
+def _dedupe_keep_order(values):
+    return list(dict.fromkeys(values))
+
+
+def _selected_fuels(entry):
+    fuels = entry.options.get(CONF_FUELS, entry.data.get(CONF_FUELS, []))
+    return [f for f in fuels if f in FUEL_CHOICES] or [FUEL_PROPANE]
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback):
+    coordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
+    home = entry.options.get(CONF_HOME_REGION, entry.data.get(CONF_HOME_REGION, "New York Statewide"))
+    additional = entry.options.get(CONF_ADDITIONAL_REGIONS, [])
+    currency = hass.config.currency or "USD"
+    entities = []
+    for fuel in _selected_fuels(entry):
+        valid = FUEL_REGIONS[fuel]
+        regions = _dedupe_keep_order([home if home in valid else "New York Statewide"] + [r for r in additional if r in valid])
+        for region in regions:
+            args = (coordinator, entry, fuel, region, currency)
+            entities.append(NyserdaFuelPricePerGallon(*args))
+            if fuel == FUEL_PROPANE:
+                entities.append(NyserdaFuelPricePerFt3(*args))
+            elif fuel in (FUEL_HEATING_OIL, FUEL_KEROSENE):
+                entities.append(NyserdaFuelPricePerKWh(*args))
+    async_add_entities(entities)
+
+
+class _BaseNyserdaFuelPrice(CoordinatorEntity[NyserdaHeatingFuelsCoordinator], SensorEntity):
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, entry, fuel, region, currency):
+        super().__init__(coordinator)
+        self._fuel = fuel
+        self._region = region
+        self._currency = currency
+        self._entry_id = entry.entry_id
+        self._fuel_slug = fuel
+        self._region_slug = _region_slug(region)
+        self._attr_name = f"{FUEL_LABELS[fuel]} price ({region})"
+
+    def _cents(self):
+        return self.coordinator.data.prices_cents.get(self._fuel, {}).get(self._region)
+
+    def _common_attrs(self):
+        return {
+            "fuel": self._fuel,
+            "region": self._region,
+            "price_cents_per_gallon": self._cents(),
+            "last_updated": self.coordinator.data.last_updated.get(self._fuel),
+            "source": self.coordinator.data.sources.get(self._fuel),
+        }
+
+
+class NyserdaFuelPricePerGallon(_BaseNyserdaFuelPrice):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self._attr_unique_id = f"{self._entry_id}_{self._fuel_slug}_{self._region_slug}_price_gal"
+        self._attr_suggested_object_id = f"nyserda_{self._fuel_slug}_{self._region_slug}_price_gal"
+        self._attr_native_unit_of_measurement = f"{self._currency}/gal"
+
+    @property
+    def native_value(self):
+        cents = self._cents()
+        return None if cents is None else _cents_to_usd(cents)
+
+    @property
+    def extra_state_attributes(self):
+        return self._common_attrs()
+
+
+class NyserdaFuelPricePerFt3(_BaseNyserdaFuelPrice):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self._attr_unique_id = f"{self._entry_id}_{self._fuel_slug}_{self._region_slug}_price_ft3"
+        self._attr_suggested_object_id = f"nyserda_{self._fuel_slug}_{self._region_slug}_price_ft3"
+        self._attr_native_unit_of_measurement = f"{self._currency}/ft³"
+
+    @property
+    def native_value(self):
+        cents = self._cents()
+        return None if cents is None else _usd_per_gal_to_usd_per_ft3(_cents_to_usd(cents))
+
+    @property
+    def extra_state_attributes(self):
+        return {**self._common_attrs(), "conversion": f"price_per_ft3 = price_per_gal / {GAL_PER_FT3}", "gallons_per_cubic_foot": GAL_PER_FT3}
+
+
+class NyserdaFuelPricePerKWh(_BaseNyserdaFuelPrice):
+    def __init__(self, *args):
+        super().__init__(*args)
+        self._kwh_per_gal = KWH_PER_GAL_HEATING_OIL if self._fuel == FUEL_HEATING_OIL else KWH_PER_GAL_KEROSENE
+        self._attr_unique_id = f"{self._entry_id}_{self._fuel_slug}_{self._region_slug}_price_kwh"
+        self._attr_suggested_object_id = f"nyserda_{self._fuel_slug}_{self._region_slug}_price_kwh"
+        self._attr_native_unit_of_measurement = f"{self._currency}/kWh"
+
+    @property
+    def native_value(self):
+        cents = self._cents()
+        return None if cents is None else _usd_per_gal_to_usd_per_kwh(_cents_to_usd(cents), self._kwh_per_gal)
+
+    @property
+    def extra_state_attributes(self):
+        return {**self._common_attrs(), "energy_basis": "HHV", "kwh_per_gallon": self._kwh_per_gal}
