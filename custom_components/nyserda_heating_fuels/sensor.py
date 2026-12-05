@@ -13,9 +13,9 @@ from .const import (
 )
 from .coordinator import NyserdaHeatingFuelsCoordinator
 
-GAL_PER_FT3 = 7.48
+PROPANE_VAPOR_FT3_PER_GAL = 35.97
 KWH_PER_GAL_HEATING_OIL = 40.7
-KWH_PER_GAL_KEROSENE = 37.3
+KWH_PER_GAL_KEROSENE = 39.56
 
 
 def _cents_to_usd(cents):
@@ -23,7 +23,7 @@ def _cents_to_usd(cents):
 
 
 def _usd_per_gal_to_usd_per_ft3(usd_per_gal):
-    return round(usd_per_gal * GAL_PER_FT3, 6)
+    return round(usd_per_gal / PROPANE_VAPOR_FT3_PER_GAL, 6)
 
 
 def _usd_per_gal_to_usd_per_kwh(usd_per_gal, kwh_per_gal):
@@ -47,7 +47,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     coordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
     home = entry.options.get(CONF_HOME_REGION, entry.data.get(CONF_HOME_REGION, "New York Statewide"))
     additional = entry.options.get(CONF_ADDITIONAL_REGIONS, [])
-    currency = hass.config.currency or "USD"
+    currency = "USD"
     entities = []
     for fuel in _selected_fuels(entry):
         valid = FUEL_REGIONS[fuel]
@@ -120,7 +120,7 @@ class NyserdaFuelPricePerFt3(_BaseNyserdaFuelPrice):
 
     @property
     def extra_state_attributes(self):
-        return {**self._common_attrs(), "conversion": f"price_per_ft3 = price_per_gal / {GAL_PER_FT3}", "gallons_per_cubic_foot": GAL_PER_FT3}
+        return {**self._common_attrs(), "conversion": f"price_per_ft3 = price_per_gal / {PROPANE_VAPOR_FT3_PER_GAL}", "vapor_cubic_feet_per_liquid_gallon": PROPANE_VAPOR_FT3_PER_GAL}
 
 
 class NyserdaFuelPricePerKWh(_BaseNyserdaFuelPrice):
