@@ -1,8 +1,12 @@
 {
   "domain": "nyserda_heating_fuels",
   "name": "NYSERDA Heating Fuels",
-  "version": "0.1.2",
-  "documentation": "https://www.nyserda.ny.gov/Energy-Prices",
+  "version": "0.1.3",
+  "documentation": "https://github.com/bronzedragon/ha-nyserda-heating-fuels",
   "config_flow": true,
-  "iot_class": "cloud_polling"
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/bronzedragon/ha-nyserda-heating-fuels/issues",
+  "codeowners": [
+    "@bronzedragon"
+  ]
 }
