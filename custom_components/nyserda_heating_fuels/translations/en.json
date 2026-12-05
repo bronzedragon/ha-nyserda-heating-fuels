@@ -1,0 +1,40 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "NYSERDA Heating Fuels",
+        "description": "Choose which heating fuels to track.",
+        "data": {
+          "scan_interval_hours": "Update frequency (hours)",
+          "fuels": "Fuel(s) to track"
+        }
+      },
+      "region": {
+        "title": "Preferred Region",
+        "description": "Only regions available for all chosen fuels are shown.",
+        "data": {
+          "home_region": "Preferred region"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Fuel Selection",
+        "description": "Choose which fuels to track.",
+        "data": {
+          "fuels": "Fuel(s) to track"
+        }
+      },
+      "regions": {
+        "title": "Region Selection",
+        "description": "Only regions available for all chosen fuels are shown.",
+        "data": {
+          "home_region": "Preferred region",
+          "additional_regions": "Also track these additional regions"
+        }
+      }
+    }
+  }
+}
