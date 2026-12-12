@@ -1,60 +1,20 @@
 from __future__ import annotations
 
-import re
+import asyncio
+import logging
 from dataclasses import dataclass
 from datetime import timedelta
-
-import async_timeout
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import (
-    DOMAIN,
-    DEFAULT_SCAN_INTERVAL_HOURS,
-    CONF_FUELS,
-    FUEL_CHOICES,
-    FUEL_REGIONS,
-    URL_PROPANE,
-    URL_HEATING_OIL,
-    URL_KEROSENE,
-    FUEL_PROPANE,
-    FUEL_HEATING_OIL,
-    FUEL_KEROSENE,
-)
+from .const import DOMAIN, DEFAULT_SCAN_INTERVAL_HOURS, CONF_FUELS, FUEL_CHOICES, FUEL_PROPANE
+from .price_parser import parse_prices
+from .sources import PRICE_SOURCES
 
-_LAST_UPDATED_RE = re.compile(r"Last updated:\s*([0-9]{1,2}/[0-9]{1,2}/[0-9]{4})", re.IGNORECASE)
-
-
-def _strip_tags(html: str) -> str:
-    html = re.sub(r"(?is)<script.*?>.*?</script>", " ", html)
-    html = re.sub(r"(?is)<style.*?>.*?</style>", " ", html)
-    html = re.sub(r"(?s)<[^>]+>", " ", html)
-    html = re.sub(r"[ \t\r\f\v]+", " ", html)
-    return html
-
-
-def _parse_last_updated(text: str) -> str | None:
-    m = _LAST_UPDATED_RE.search(text)
-    return m.group(1) if m else None
-
-
-def _parse_latest_table(text: str, section_marker: str, regions: list[str]) -> dict[str, float]:
-    idx = text.lower().find(section_marker.lower())
-    if idx == -1:
-        raise ValueError(f"Could not find section marker: {section_marker!r}")
-    section = text[idx : idx + 4000]
-
-    prices: dict[str, float] = {}
-    for region in regions:
-        m = re.search(rf"{re.escape(region)}\s+([0-9]+(?:\.[0-9]+)?)", section)
-        if m:
-            prices[region] = float(m.group(1))
-    if not prices:
-        raise ValueError(f"Parsed zero prices for marker {section_marker!r}")
-    return prices
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass
@@ -62,16 +22,15 @@ class NyserdaHeatingFuelsData:
     prices_cents: dict[str, dict[str, float]]
     last_updated: dict[str, str | None]
     sources: dict[str, str]
+    errors: dict[str, str]
 
 
 class NyserdaHeatingFuelsCoordinator(DataUpdateCoordinator[NyserdaHeatingFuelsData]):
     def __init__(self, hass: HomeAssistant, scan_interval_hours: int = DEFAULT_SCAN_INTERVAL_HOURS, entry: ConfigEntry | None = None):
         self._entry = entry
         super().__init__(
-            hass,
-            logger=__import__("logging").getLogger(__name__),
-            name=DOMAIN,
-            update_interval=timedelta(hours=scan_interval_hours),
+            hass, logger=_LOGGER, name=DOMAIN,
+            update_interval=timedelta(hours=max(1, scan_interval_hours)),
         )
 
     def _selected_fuels(self) -> list[str]:
@@ -80,69 +39,40 @@ class NyserdaHeatingFuelsCoordinator(DataUpdateCoordinator[NyserdaHeatingFuelsDa
             fuels = self._entry.options.get(CONF_FUELS)
             if fuels is None:
                 fuels = self._entry.data.get(CONF_FUELS, [])
-        fuels = [f for f in (fuels or []) if f in FUEL_CHOICES]
-        return fuels or [FUEL_PROPANE]
+        return list(dict.fromkeys(f for f in (fuels or []) if f in FUEL_CHOICES)) or [FUEL_PROPANE]
 
-    async def _fetch_text(self, url: str) -> str:
-        """Fetch NYSERDA HTML pages with browser-like headers to avoid 403 blocks."""
+    async def _fetch_html(self, url: str) -> str:
         session = async_get_clientsession(self.hass)
         headers = {
             "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HomeAssistant/nyserda_heating_fuels Safari/537.36",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Accept-Language": "en-US,en;q=0.9",
-            "Cache-Control": "no-cache",
-            "Pragma": "no-cache",
             "Referer": "https://www.nyserda.ny.gov/Energy-Prices",
         }
-        async with async_timeout.timeout(25):
-            resp = await session.get(url, headers=headers)
-            resp.raise_for_status()
-            html = await resp.text()
-        return _strip_tags(html)
+        async with asyncio.timeout(25):
+            async with session.get(url, headers=headers) as response:
+                response.raise_for_status()
+                return await response.text()
 
     async def _async_update_data(self) -> NyserdaHeatingFuelsData:
-        fuels = self._selected_fuels()
+        prices_all = {}
+        updated_all = {}
+        sources = {}
+        errors = {}
 
-        sources = {
-            FUEL_PROPANE: URL_PROPANE,
-            FUEL_HEATING_OIL: URL_HEATING_OIL,
-            FUEL_KEROSENE: URL_KEROSENE,
-        }
+        for fuel in self._selected_fuels():
+            source = PRICE_SOURCES[fuel]
+            try:
+                html = await self._fetch_html(source.url)
+                prices, updated = await self.hass.async_add_executor_job(parse_prices, html, source)
+                prices_all[fuel] = prices
+                updated_all[fuel] = updated
+                sources[fuel] = source.url
+            except Exception as err:
+                errors[fuel] = str(err)
+                _LOGGER.warning("Unable to update %s prices: %s", fuel, err)
 
-        prices_all: dict[str, dict[str, float]] = {}
-        updated_all: dict[str, str | None] = {}
+        if not prices_all:
+            raise UpdateFailed(f"No selected NYSERDA price sources returned valid prices: {errors}")
 
-        try:
-            for fuel in fuels:
-                url = sources[fuel]
-                text = await self._fetch_text(url)
-                updated_all[fuel] = _parse_last_updated(text)
-
-                if fuel == FUEL_HEATING_OIL:
-                    prices_all[fuel] = _parse_latest_table(
-                        text,
-                        "Latest Monthly Average Home Heating Oil Prices",
-                        FUEL_REGIONS[fuel],
-                    )
-                elif fuel == FUEL_PROPANE:
-                    prices_all[fuel] = _parse_latest_table(
-                        text,
-                        "Latest Surveyed Propane Prices",
-                        FUEL_REGIONS[fuel],
-                    )
-                elif fuel == FUEL_KEROSENE:
-                    prices_all[fuel] = _parse_latest_table(
-                        text,
-                        "Latest Surveyed Kerosene Prices",
-                        FUEL_REGIONS[fuel],
-                    )
-                else:
-                    raise ValueError(f"Unknown fuel: {fuel}")
-        except Exception as err:
-            raise UpdateFailed(f"Error updating NYSERDA heating fuels: {err}") from err
-
-        return NyserdaHeatingFuelsData(
-            prices_cents=prices_all,
-            last_updated=updated_all,
-            sources={f: sources[f] for f in fuels},
-        )
+        return NyserdaHeatingFuelsData(prices_all, updated_all, sources, errors)
