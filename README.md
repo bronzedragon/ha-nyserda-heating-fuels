@@ -1,18 +1,22 @@
-# NYSERDA Heating Fuels
+# NYSERDA Energy Prices
 
 Home Assistant integration for NYSERDA regional heating oil, kerosene, and propane prices, with configurable fuel and region selection and Energy Dashboard cost tracking.
 
-**Development version: 0.1.4.** Runtime and Energy Dashboard compatibility are pending verification.
+**Development version: 0.2.0.** Runtime and Energy Dashboard compatibility are pending verification.
 
 ## Installation
 
-For manual installation, copy the `custom_components/nyserda_heating_fuels` directory into your Home Assistant configuration's `custom_components` directory and restart Home Assistant. Add NYSERDA Heating Fuels under Settings > Devices & services.
+For manual installation, copy the `custom_components/nyserda_heating_fuels` directory into your Home Assistant configuration's `custom_components` directory and restart Home Assistant. Add NYSERDA Energy Prices under Settings > Devices & services.
 
 For HACS, add this repository as a custom integration repository once a validated release is available.
 
 ## Configuration
 
-Select the fuels, polling interval (default 12 hours), and preferred region. Additional regions can be selected through integration options. Regions are restricted to those common to the selected fuels.
+Select the fuels, polling interval (default 12 hours), and preferred region. Additional regions can be selected through integration options. Regions are offered when at least one selected source supports them. Each source uses the preferred region if supported, otherwise statewide data (or its first supported region if statewide is unavailable). Additional regions are included only where supported.
+
+## Upgrade compatibility
+
+The display name has changed to NYSERDA Energy Prices. The internal domain, repository, configuration keys, and existing sensor unique IDs are unchanged. Existing config-entry titles and user entity customizations may retain their old names. Do not remove and recreate the integration to rename it.
 
 ## Price sensors
 
