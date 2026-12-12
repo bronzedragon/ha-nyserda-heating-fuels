@@ -26,8 +26,8 @@ def normalize_fuels(fuels):
 def valid_regions_for_fuels(fuels):
     fuels = normalize_fuels(fuels)
     region_sets = [set(FUEL_REGIONS[f]) for f in fuels]
-    common = set.intersection(*region_sets)
-    ordered = ["New York Statewide"] + sorted(r for r in common if r != "New York Statewide")
+    available = set.union(*region_sets)
+    ordered = ["New York Statewide"] + sorted(r for r in available if r != "New York Statewide")
     return ordered or ["New York Statewide"]
 
 
@@ -69,7 +69,7 @@ class NyserdaHeatingFuelsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=vol.Schema(
                 {
-                    vol.Optional(CONF_SCAN_INTERVAL_HOURS, default=DEFAULT_SCAN_INTERVAL_HOURS): vol.Coerce(int),
+                    vol.Optional(CONF_SCAN_INTERVAL_HOURS, default=DEFAULT_SCAN_INTERVAL_HOURS): vol.All(vol.Coerce(int), vol.Range(min=1, max=168)),
                     vol.Required(CONF_FUELS, default=self._fuels): fuel_selector(self._fuels),
                 }
             ),
@@ -84,7 +84,7 @@ class NyserdaHeatingFuelsConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 home_region = "New York Statewide"
 
             return self.async_create_entry(
-                title="NYSERDA Heating Fuels",
+                title="NYSERDA Energy Prices",
                 data={
                     CONF_SCAN_INTERVAL_HOURS: self._scan_hours,
                     CONF_FUELS: self._fuels,
@@ -136,6 +136,8 @@ class NyserdaHeatingFuelsOptionsFlow(config_entries.OptionsFlow):
 
         if user_input is not None:
             home_region = user_input.get(CONF_HOME_REGION, "New York Statewide")
+            if home_region not in valid:
+                home_region = "New York Statewide"
             additional = user_input.get(CONF_ADDITIONAL_REGIONS, [])
             additional = [r for r in additional if r in valid and r != home_region]
 
