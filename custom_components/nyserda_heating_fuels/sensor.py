@@ -34,6 +34,13 @@ def _region_slug(region):
     return REGION_SLUGS.get(region, region.lower().replace(" ", "_"))
 
 
+def _price_identity(entry_id, fuel, region, unit):
+    """Return a unit-qualified name, suggested object ID and stable unique ID."""
+    suffix = {"gal": "gal", "ft³": "ft3", "kWh": "kwh"}[unit]
+    key = f"{fuel}_{_region_slug(region)}_price_{suffix}"
+    return f"{FUEL_LABELS[fuel]} price /{unit} ({region})", f"nyserda_{key}", f"{entry_id}_{key}"
+
+
 def _dedupe_keep_order(values):
     return list(dict.fromkeys(values))
 
@@ -66,15 +73,17 @@ class _BaseNyserdaFuelPrice(CoordinatorEntity[NyserdaHeatingFuelsCoordinator], S
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator, entry, fuel, region, currency):
+    def __init__(self, coordinator, entry, fuel, region, currency, *, unit):
         super().__init__(coordinator)
         self._fuel = fuel
         self._region = region
         self._currency = currency
-        self._entry_id = entry.entry_id
-        self._fuel_slug = fuel
-        self._region_slug = _region_slug(region)
-        self._attr_name = f"{FUEL_LABELS[fuel]} price ({region})"
+        (
+            self._attr_name,
+            self._attr_suggested_object_id,
+            self._attr_unique_id,
+        ) = _price_identity(entry.entry_id, fuel, region, unit)
+        self._attr_native_unit_of_measurement = f"{currency}/{unit}"
 
     def _cents(self):
         return self.coordinator.data.prices_cents.get(self._fuel, {}).get(self._region)
@@ -91,10 +100,7 @@ class _BaseNyserdaFuelPrice(CoordinatorEntity[NyserdaHeatingFuelsCoordinator], S
 
 class NyserdaFuelPricePerGallon(_BaseNyserdaFuelPrice):
     def __init__(self, *args):
-        super().__init__(*args)
-        self._attr_unique_id = f"{self._entry_id}_{self._fuel_slug}_{self._region_slug}_price_gal"
-        self._attr_suggested_object_id = f"nyserda_{self._fuel_slug}_{self._region_slug}_price_gal"
-        self._attr_native_unit_of_measurement = f"{self._currency}/gal"
+        super().__init__(*args, unit="gal")
 
     @property
     def native_value(self):
@@ -108,10 +114,7 @@ class NyserdaFuelPricePerGallon(_BaseNyserdaFuelPrice):
 
 class NyserdaFuelPricePerFt3(_BaseNyserdaFuelPrice):
     def __init__(self, *args):
-        super().__init__(*args)
-        self._attr_unique_id = f"{self._entry_id}_{self._fuel_slug}_{self._region_slug}_price_ft3"
-        self._attr_suggested_object_id = f"nyserda_{self._fuel_slug}_{self._region_slug}_price_ft3"
-        self._attr_native_unit_of_measurement = f"{self._currency}/ft³"
+        super().__init__(*args, unit="ft³")
 
     @property
     def native_value(self):
@@ -125,11 +128,8 @@ class NyserdaFuelPricePerFt3(_BaseNyserdaFuelPrice):
 
 class NyserdaFuelPricePerKWh(_BaseNyserdaFuelPrice):
     def __init__(self, *args):
-        super().__init__(*args)
+        super().__init__(*args, unit="kWh")
         self._kwh_per_gal = KWH_PER_GAL_HEATING_OIL if self._fuel == FUEL_HEATING_OIL else KWH_PER_GAL_KEROSENE
-        self._attr_unique_id = f"{self._entry_id}_{self._fuel_slug}_{self._region_slug}_price_kwh"
-        self._attr_suggested_object_id = f"nyserda_{self._fuel_slug}_{self._region_slug}_price_kwh"
-        self._attr_native_unit_of_measurement = f"{self._currency}/kWh"
 
     @property
     def native_value(self):
