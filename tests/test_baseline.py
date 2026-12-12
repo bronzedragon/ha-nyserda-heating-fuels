@@ -50,12 +50,25 @@ class PriceIdentityTests(unittest.TestCase):
             with self.subTest(fuel=fuel, unit=unit):
                 name, object_id, unique_id = ns["_price_identity"]("entry", fuel, region, unit)
                 key = f"{fuel}_capital_district_price_{suffix}"
-                self.assertEqual(name, f"{label} price /{unit} ({region})")
+                self.assertEqual(name, f"{label} $/{unit} ({region})")
                 self.assertEqual(object_id, f"nyserda_{key}")
                 self.assertEqual(unique_id, f"entry_{key}")
                 identities.append((name, object_id, unique_id))
         for column in zip(*identities):
             self.assertEqual(len(set(column)), len(cases))
+
+    def test_non_usd_system_preserves_source_currency_and_ids(self):
+        ns = {}
+        exec(compile((ROOT / "const.py").read_text(), "const.py", "exec"), ns)
+        ns = load_helpers("sensor.py", {"_region_slug", "_price_identity"}, ns)
+        identity = ns["_price_identity"]
+        args = ("entry", "propane", "Capital District Region", "ft³")
+        usd = identity(*args, "USD")
+        for currency in ("EUR", "CAD", "GBP", "JPY"):
+            with self.subTest(currency=currency):
+                other = identity(*args, currency)
+                self.assertEqual(other[0], "Propane US$/ft³ (Capital District Region)")
+                self.assertEqual(other[1:], usd[1:])
 
     def test_sensor_classes_pass_expected_units(self):
         tree = ast.parse((ROOT / "sensor.py").read_text())
