@@ -12,6 +12,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .const import DOMAIN, DEFAULT_SCAN_INTERVAL_HOURS, CONF_FUELS, FUEL_CHOICES, FUEL_PROPANE
 from .price_parser import parse_prices
+from .price_model import PriceObservation
 from .sources import PRICE_SOURCES
 
 _LOGGER = logging.getLogger(__name__)
@@ -19,7 +20,7 @@ _LOGGER = logging.getLogger(__name__)
 
 @dataclass
 class NyserdaHeatingFuelsData:
-    prices_cents: dict[str, dict[str, float]]
+    observations: dict[str, dict[str, PriceObservation]]
     last_updated: dict[str, str | None]
     sources: dict[str, str]
     errors: dict[str, str]
@@ -65,7 +66,10 @@ class NyserdaHeatingFuelsCoordinator(DataUpdateCoordinator[NyserdaHeatingFuelsDa
             try:
                 html = await self._fetch_html(source.url)
                 prices, updated = await self.hass.async_add_executor_job(parse_prices, html, source)
-                prices_all[fuel] = prices
+                prices_all[fuel] = {
+                    region: PriceObservation(value, source.native_unit)
+                    for region, value in prices.items()
+                }
                 updated_all[fuel] = updated
                 sources[fuel] = source.url
             except Exception as err:
