@@ -2,7 +2,7 @@
 
 Home Assistant integration for NYSERDA regional heating oil, kerosene, and propane prices, with configurable fuel and region selection and Energy Dashboard cost tracking.
 
-**Development version: 0.1.3.** Runtime and Energy Dashboard compatibility are pending verification.
+**Development version: 0.1.4.** Runtime and Energy Dashboard compatibility are pending verification.
 
 ## Installation
 
@@ -23,6 +23,14 @@ Select the fuels, polling interval (default 12 hours), and preferred region. Add
 | Kerosene | USD/gal | USD/kWh | Divide by 39.56 |
 
 All prices are denominated in USD. Propane cubic feet refer to vapor, not liquid volume. The vapor expansion factor is approximate and depends on temperature and pressure. Energy factors are approximate higher heating values. Match the consumption meter's measurement basis before using derived prices for cost calculations.
+
+### Sensor names and entity IDs
+
+Each price sensor includes its unit in the friendly name, for example `Propane price /gal (Capital District Region)` and `Propane price /ft³ (Capital District Region)`.
+
+Suggested entity IDs use unit suffixes `_price_gal`, `_price_ft3`, and `_price_kwh`. For example, `sensor.nyserda_propane_capital_district_price_ft3`.
+
+Upgrading from v0.1.3 preserves unique IDs and existing entity registry assignments. Home Assistant retains existing entity IDs and user-defined name overrides. To change an older entity ID, edit the entity in Settings > Devices & services > Entities and verify references in the Energy Dashboard, automations and dashboards afterward. Do not delete the config entry simply to rename sensors.
 
 ## Data source
 
