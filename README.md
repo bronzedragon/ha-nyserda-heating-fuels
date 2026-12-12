@@ -40,6 +40,14 @@ Upgrading from v0.1.3 preserves unique IDs and existing entity registry assignme
 
 GitHub Actions runs Hassfest, HACS validation, Python syntax and JSON checks, and dependency-free calculation tests. These do not replace Home Assistant runtime testing.
 
+### Live source validation
+
+Run **Live NYSERDA source validation** in GitHub Actions using **Run workflow**, or execute `python scripts/check_live_sources.py` from the repository root. This separate network check tests active heating fuel sources without Home Assistant. It fails when a source or expected region is missing; HTTP access from the runner does not guarantee access from a Home Assistant host.
+
+### Expansion roadmap
+
+Electricity and natural gas series for residential, commercial, and industrial consumers are cataloged for future activation. Their monthly table parser is under test; these sources are not yet selectable in the integration. Native price units and sector metadata must be preserved when integrating the utility sensors.
+
 See [CHANGELOG.md](CHANGELOG.md) for version history.
 
 ## License
