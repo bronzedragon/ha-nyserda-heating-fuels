@@ -89,6 +89,32 @@ def _seasonal_latest(rows):
     return max(candidates, key=lambda item: item[0])[1] if candidates else None
 
 
+def _calendar_latest(rows):
+    """Find the newest observation in a months-by-years utility table."""
+    months = {name: i for i, name in enumerate(
+        ("january", "february", "march", "april", "may", "june",
+         "july", "august", "september", "october", "november", "december"), 1)}
+    years = None
+    candidates = []
+    for row in rows:
+        if len(row) > 1 and all(re.fullmatch(r"\d{4}", cell) for cell in row[1:]):
+            years = [int(cell) for cell in row[1:]]
+            continue
+        if years is None or len(row) != len(years) + 1:
+            continue
+        month = months.get(row[0].casefold())
+        if month is None:
+            continue
+        for year, cell in zip(years, row[1:]):
+            price = _positive_price(cell)
+            if not 1900 <= year <= date.today().year:
+                continue
+            period = date(year, month, 1)
+            if price is not None and period <= date.today():
+                candidates.append((period, price))
+    return max(candidates, key=lambda item: item[0])[1] if candidates else None
+
+
 def parse_prices(html, source):
     parser = PriceTables()
     parser.feed(html)
@@ -113,6 +139,12 @@ def parse_prices(html, source):
                 region = regions.get("newyorkstatewide")
             if region and (price := _seasonal_latest(rows)) is not None:
                 prices[region] = price
+    elif source.layout == "calendar_monthly":
+        for heading, rows in parser.tables:
+            if _key(heading) == _key(source.marker):
+                price = _calendar_latest(rows)
+                if price is not None:
+                    prices["New York Statewide"] = price
     else:
         raise ValueError(f"Unsupported price layout: {source.layout}")
     if not prices:
