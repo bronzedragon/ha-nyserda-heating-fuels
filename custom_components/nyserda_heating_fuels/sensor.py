@@ -34,11 +34,13 @@ def _region_slug(region):
     return REGION_SLUGS.get(region, region.lower().replace(" ", "_"))
 
 
-def _price_identity(entry_id, fuel, region, unit):
+def _price_identity(entry_id, fuel, region, unit, system_currency="USD"):
     """Return a unit-qualified name, suggested object ID and stable unique ID."""
     suffix = {"gal": "gal", "ft³": "ft3", "kWh": "kwh"}[unit]
     key = f"{fuel}_{_region_slug(region)}_price_{suffix}"
-    return f"{FUEL_LABELS[fuel]} price /{unit} ({region})", f"nyserda_{key}", f"{entry_id}_{key}"
+    # NYSERDA prices are USD; never imply an unperformed FX conversion.
+    symbol = "$" if system_currency == "USD" else "US$"
+    return f"{FUEL_LABELS[fuel]} {symbol}/{unit} ({region})", f"nyserda_{key}", f"{entry_id}_{key}"
 
 
 def _dedupe_keep_order(values):
@@ -55,12 +57,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     home = entry.options.get(CONF_HOME_REGION, entry.data.get(CONF_HOME_REGION, "New York Statewide"))
     additional = entry.options.get(CONF_ADDITIONAL_REGIONS, [])
     currency = "USD"
+    system_currency = hass.config.currency or "USD"
     entities = []
     for fuel in _selected_fuels(entry):
         valid = FUEL_REGIONS[fuel]
         regions = _dedupe_keep_order([home if home in valid else "New York Statewide"] + [r for r in additional if r in valid])
         for region in regions:
-            args = (coordinator, entry, fuel, region, currency)
+            args = (coordinator, entry, fuel, region, currency, system_currency)
             entities.append(NyserdaFuelPricePerGallon(*args))
             if fuel == FUEL_PROPANE:
                 entities.append(NyserdaFuelPricePerFt3(*args))
@@ -73,7 +76,7 @@ class _BaseNyserdaFuelPrice(CoordinatorEntity[NyserdaHeatingFuelsCoordinator], S
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator, entry, fuel, region, currency, *, unit):
+    def __init__(self, coordinator, entry, fuel, region, currency, system_currency, *, unit):
         super().__init__(coordinator)
         self._fuel = fuel
         self._region = region
@@ -82,7 +85,7 @@ class _BaseNyserdaFuelPrice(CoordinatorEntity[NyserdaHeatingFuelsCoordinator], S
             self._attr_name,
             self._attr_suggested_object_id,
             self._attr_unique_id,
-        ) = _price_identity(entry.entry_id, fuel, region, unit)
+        ) = _price_identity(entry.entry_id, fuel, region, unit, system_currency)
         self._attr_native_unit_of_measurement = f"{currency}/{unit}"
 
     @property
