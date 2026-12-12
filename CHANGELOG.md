@@ -2,7 +2,7 @@
 
 ## 0.1.4 (development)
 
-- Distinguish all price sensor names by measurement unit (/gal, /ft³, /kWh).
+- Distinguish all price sensor names by currency symbol and measurement unit ($/gal, $/ft³, $/kWh). Use US$ for non-USD system currency settings without relabeling or converting the actual USD values.
 - Centralize generation of unit-qualified suggested entity IDs and preserve existing unique IDs.
 - Document existing entity registry behavior and add naming regression tests.
 
