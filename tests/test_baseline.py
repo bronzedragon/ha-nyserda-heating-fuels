@@ -30,3 +30,44 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(set(regions), set.intersection(*(set(v) for v in ns["FUEL_REGIONS"].values())))
         self.assertEqual(ns["normalize_fuels"]([]), ["propane"])
         self.assertNotIn("New York City", regions)
+
+class PriceIdentityTests(unittest.TestCase):
+    def test_unit_qualified_names_and_stable_ids(self):
+        ns = {}
+        exec(compile((ROOT / "const.py").read_text(), "const.py", "exec"), ns)
+        ns = load_helpers("sensor.py", {"_region_slug", "_price_identity"}, ns)
+        region = "Capital District Region"
+        cases = [
+            ("propane", "Propane", "gal", "gal"),
+            ("propane", "Propane", "ft³", "ft3"),
+            ("heating_oil", "Heating Oil", "gal", "gal"),
+            ("heating_oil", "Heating Oil", "kWh", "kwh"),
+            ("kerosene", "Kerosene", "gal", "gal"),
+            ("kerosene", "Kerosene", "kWh", "kwh"),
+        ]
+        identities = []
+        for fuel, label, unit, suffix in cases:
+            with self.subTest(fuel=fuel, unit=unit):
+                name, object_id, unique_id = ns["_price_identity"]("entry", fuel, region, unit)
+                key = f"{fuel}_capital_district_price_{suffix}"
+                self.assertEqual(name, f"{label} price /{unit} ({region})")
+                self.assertEqual(object_id, f"nyserda_{key}")
+                self.assertEqual(unique_id, f"entry_{key}")
+                identities.append((name, object_id, unique_id))
+        for column in zip(*identities):
+            self.assertEqual(len(set(column)), len(cases))
+
+    def test_sensor_classes_pass_expected_units(self):
+        tree = ast.parse((ROOT / "sensor.py").read_text())
+        expected = {
+            "NyserdaFuelPricePerGallon": "gal",
+            "NyserdaFuelPricePerFt3": "ft³",
+            "NyserdaFuelPricePerKWh": "kWh",
+        }
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and node.name in expected:
+                init = next(n for n in node.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
+                calls = [n for n in ast.walk(init) if isinstance(n, ast.Call)]
+                units = [kw.value.value for call in calls for kw in call.keywords if kw.arg == "unit" and isinstance(kw.value, ast.Constant)]
+                self.assertEqual(units, [expected.pop(node.name)])
+        self.assertFalse(expected)
