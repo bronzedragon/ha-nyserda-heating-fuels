@@ -85,6 +85,10 @@ class _BaseNyserdaFuelPrice(CoordinatorEntity[NyserdaHeatingFuelsCoordinator], S
         ) = _price_identity(entry.entry_id, fuel, region, unit)
         self._attr_native_unit_of_measurement = f"{currency}/{unit}"
 
+    @property
+    def available(self):
+        return super().available and self._cents() is not None
+
     def _cents(self):
         return self.coordinator.data.prices_cents.get(self._fuel, {}).get(self._region)
 
@@ -95,6 +99,7 @@ class _BaseNyserdaFuelPrice(CoordinatorEntity[NyserdaHeatingFuelsCoordinator], S
             "price_cents_per_gallon": self._cents(),
             "last_updated": self.coordinator.data.last_updated.get(self._fuel),
             "source": self.coordinator.data.sources.get(self._fuel),
+            "source_error": self.coordinator.data.errors.get(self._fuel),
         }
 
 
