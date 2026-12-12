@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 (development)
+
+- Rename integration display name to NYSERDA Energy Prices while retaining the existing internal domain and configuration keys.
+- Normalize source observations according to their published units rather than assuming cents per gallon.
+- Offer the union of supported regions and resolve regions independently for each source.
+- Preserve existing price sensor identities and conversion factors.
+- Bound new polling interval settings to 1–168 hours.
+- Utility series remain cataloged but inactive until validated.
+
 ## 0.1.4 (development)
 
 - Distinguish all price sensor names by currency symbol and measurement unit ($/gal, $/ft³, $/kWh). Use US$ for non-USD system currency settings without relabeling or converting the actual USD values.
