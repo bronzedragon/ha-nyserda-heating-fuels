@@ -12,6 +12,7 @@ from .const import (
     FUEL_LABELS, FUEL_REGIONS, REGION_SLUGS,
 )
 from .coordinator import NyserdaHeatingFuelsCoordinator
+from .price_model import selected_regions
 
 PROPANE_VAPOR_FT3_PER_GAL = 35.97
 KWH_PER_GAL_HEATING_OIL = 40.7
@@ -61,7 +62,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     entities = []
     for fuel in _selected_fuels(entry):
         valid = FUEL_REGIONS[fuel]
-        regions = _dedupe_keep_order([home if home in valid else "New York Statewide"] + [r for r in additional if r in valid])
+        regions = selected_regions(valid, home, additional)
         for region in regions:
             args = (coordinator, entry, fuel, region, currency, system_currency)
             entities.append(NyserdaFuelPricePerGallon(*args))
@@ -92,14 +93,24 @@ class _BaseNyserdaFuelPrice(CoordinatorEntity[NyserdaHeatingFuelsCoordinator], S
     def available(self):
         return super().available and self._cents() is not None
 
+    def _observation(self):
+        return self.coordinator.data.observations.get(self._fuel, {}).get(self._region)
+
     def _cents(self):
-        return self.coordinator.data.prices_cents.get(self._fuel, {}).get(self._region)
+        observation = self._observation()
+        return observation.source_value if observation and observation.source_unit == "cents/gal" else None
+
+    def _usd_per_gallon(self):
+        observation = self._observation()
+        return observation.usd_value if observation and observation.usd_unit == "USD/gal" else None
 
     def _common_attrs(self):
         return {
             "fuel": self._fuel,
             "region": self._region,
             "price_cents_per_gallon": self._cents(),
+            "source_unit": self._observation().source_unit if self._observation() else None,
+            "source_value": self._observation().source_value if self._observation() else None,
             "last_updated": self.coordinator.data.last_updated.get(self._fuel),
             "source": self.coordinator.data.sources.get(self._fuel),
             "source_error": self.coordinator.data.errors.get(self._fuel),
@@ -112,8 +123,7 @@ class NyserdaFuelPricePerGallon(_BaseNyserdaFuelPrice):
 
     @property
     def native_value(self):
-        cents = self._cents()
-        return None if cents is None else _cents_to_usd(cents)
+        return self._usd_per_gallon()
 
     @property
     def extra_state_attributes(self):
@@ -126,8 +136,8 @@ class NyserdaFuelPricePerFt3(_BaseNyserdaFuelPrice):
 
     @property
     def native_value(self):
-        cents = self._cents()
-        return None if cents is None else _usd_per_gal_to_usd_per_ft3(_cents_to_usd(cents))
+        price = self._usd_per_gallon()
+        return None if price is None else _usd_per_gal_to_usd_per_ft3(price)
 
     @property
     def extra_state_attributes(self):
@@ -141,8 +151,8 @@ class NyserdaFuelPricePerKWh(_BaseNyserdaFuelPrice):
 
     @property
     def native_value(self):
-        cents = self._cents()
-        return None if cents is None else _usd_per_gal_to_usd_per_kwh(_cents_to_usd(cents), self._kwh_per_gal)
+        price = self._usd_per_gallon()
+        return None if price is None else _usd_per_gal_to_usd_per_kwh(price, self._kwh_per_gal)
 
     @property
     def extra_state_attributes(self):
