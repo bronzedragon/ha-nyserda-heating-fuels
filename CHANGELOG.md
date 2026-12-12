@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 (development)
+
+- Distinguish all price sensor names by measurement unit (/gal, /ft³, /kWh).
+- Centralize generation of unit-qualified suggested entity IDs and preserve existing unique IDs.
+- Document existing entity registry behavior and add naming regression tests.
+
 ## 0.1.3 (development)
 
 - Correct propane vapor conversion using approximately 35.97 cubic feet per liquid gallon.
