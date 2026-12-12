@@ -27,9 +27,9 @@ class ConversionTests(unittest.TestCase):
         ns = load_helpers("config_flow.py", {"normalize_fuels", "valid_regions_for_fuels"}, ns)
         regions = ns["valid_regions_for_fuels"](["propane", "heating_oil", "kerosene"])
         self.assertEqual(regions[0], "New York Statewide")
-        self.assertEqual(set(regions), set.intersection(*(set(v) for v in ns["FUEL_REGIONS"].values())))
+        self.assertEqual(set(regions), set.union(*(set(v) for v in ns["FUEL_REGIONS"].values())))
         self.assertEqual(ns["normalize_fuels"]([]), ["propane"])
-        self.assertNotIn("New York City", regions)
+        self.assertIn("New York City", regions)
 
 class PriceIdentityTests(unittest.TestCase):
     def test_unit_qualified_names_and_stable_ids(self):
