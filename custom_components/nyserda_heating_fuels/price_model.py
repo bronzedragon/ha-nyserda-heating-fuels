@@ -35,7 +35,7 @@ def selected_regions(supported, preferred, additional):
     """Select supported regions independently, with statewide fallback."""
     primary = preferred if preferred in supported else "New York Statewide"
     if primary not in supported:
-        primary = supported[0] if supported else None
+        primary = None
     return list(dict.fromkeys(
         region for region in (primary, *(additional or []))
         if region is not None and region in supported
