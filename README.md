@@ -12,7 +12,7 @@ For HACS, add this repository as a custom integration repository once a validate
 
 ## Configuration
 
-Select the fuels, polling interval (default 12 hours), and preferred region. Additional regions can be selected through integration options. Regions are offered when at least one selected source supports them. Each source uses the preferred region if supported, otherwise statewide data (or its first supported region if statewide is unavailable). Additional regions are included only where supported.
+Select the fuels, polling interval (default 12 hours), and preferred region. Additional regions can be selected through integration options. Regions are offered when at least one selected source supports them. Each source uses the preferred region if supported, otherwise statewide data when available; otherwise no automatic substitute region is selected. Additional regions are included only where supported.
 
 ## Upgrade compatibility
 
