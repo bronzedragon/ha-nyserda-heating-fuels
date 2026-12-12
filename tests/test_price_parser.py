@@ -60,3 +60,30 @@ class ParserTests(unittest.TestCase):
                                  regions=("New York Statewide",))
         with self.assertRaises(ValueError):
             parser.parse_prices("<h2>Unrelated</h2>" + table([["New York Statewide", "300"]]), source)
+
+
+class CalendarParserTests(unittest.TestCase):
+    def test_newest_populated_month_not_first_row_or_highest_price(self):
+        year = date.today().year - 1
+        source = SimpleNamespace(layout="calendar_monthly", marker="New York - Statewide",
+                                 regions=("New York Statewide",))
+        html = "<h2>New York - Statewide</h2>" + table([
+            ["", str(year - 1), str(year)],
+            ["December", "999.99", "&nbsp;"],
+            ["February", "80", "19.25"],
+            ["January", "50", "21.10"],
+            ["March", "75", "N/A"],
+            ["Annual Average", "500", "500"],
+        ])
+        self.assertEqual(parser.parse_prices(html, source)[0],
+                         {"New York Statewide": 19.25})
+
+    def test_missing_utility_prices_rejected(self):
+        year = date.today().year - 1
+        source = SimpleNamespace(layout="calendar_monthly", marker="New York - Statewide",
+                                 regions=("New York Statewide",))
+        html = "<h2>New York - Statewide</h2>" + table([
+            ["", str(year)], ["January", "N/A"],
+        ])
+        with self.assertRaises(ValueError):
+            parser.parse_prices(html, source)
